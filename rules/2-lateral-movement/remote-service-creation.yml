@@ -25,9 +25,15 @@ detection:
     ServiceFileName|contains: '\ADMIN$\'
   suspicious_name:
     ServiceName|contains:
-      - 'PSEXEC'
+      - 'PSEXESVC'
       - 'PAExec'
-  condition: selection and (suspicious_path or suspicious_name)
+      - 'RemCom'
+      - 'csexec'
+  suspicious_smbexec:
+    ServiceFileName|contains|all:
+      - '%COMSPEC%'
+      - '/c'
+  condition: selection and (suspicious_path or suspicious_name or suspicious_smbexec)
 falsepositives:
   - Your own IT team's actual PsExec usage, SCCM package delivery, and similar legitimate remote-admin tooling. Build the known-good service name list for your environment first, this rule is only as good as that exclusion list.
 level: high

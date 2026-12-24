@@ -10,9 +10,10 @@ description: |
   else built on the same DRSUAPI calls, asks for those same two rights from
   wherever the attacker's foothold happens to be, which is essentially never
   a domain controller's own computer account. There is no tuning needed here
-  beyond excluding your actual DCs and your legitimate sync accounts (Azure
+  beyond listing your actual DCs and your legitimate sync accounts (Azure
   AD Connect being the one everyone forgets about the first time this rule
-  goes live and immediately fires).
+  goes live and immediately fires). The DC list ships as placeholders on
+  purpose, so the rule is loud until you set it rather than quietly blind.
 author: Zephryx
 date: 2026-08-21
 references:
@@ -27,9 +28,18 @@ detection:
     Properties|contains|all:
       - '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2'
       - '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2'
+  # REPLACE with the computer accounts of your real domain controllers. Do not
+  # exclude every '$' account: a compromised member server or workstation that
+  # holds replication rights is a real DCSync path and must still alert.
   filter_domain_controllers:
-    SubjectUserName|endswith: '$'
-  condition: selection and not filter_domain_controllers
+    SubjectUserName:
+      - 'DC01$'
+      - 'DC02$'
+  filter_aad_connect:
+    SubjectUserName|startswith:
+      - 'MSOL_'
+      - 'Sync_'
+  condition: selection and not 1 of filter_*
 falsepositives:
   - Azure AD Connect / AAD Connect sync accounts - these legitimately hold the rights and will trip this. Exclude the specific sync account by name, do not just widen the computer-account filter to cover it.
   - Any third-party identity or backup tool that does its own directory replication for sync purposes

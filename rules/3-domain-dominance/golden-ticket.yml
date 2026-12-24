@@ -13,6 +13,11 @@ description: |
   miss anything forged with an AES-aware tool, and it depends entirely on
   your domain having actually killed RC4 already - if you haven't, don't turn
   this rule on yet, go do that first, it's worth more than this rule is.
+
+  Not validated yet. A forged ticket used against an ordinary service is
+  normally logged as a 4769 for that service, not for krbtgt, so this rule may
+  not see a golden ticket at all. Do not rely on it until it has been tested
+  against a real forged ticket.
 author: Zephryx
 date: 2026-08-21
 references:
