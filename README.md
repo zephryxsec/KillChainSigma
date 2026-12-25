@@ -45,12 +45,32 @@ Foothold
 | 6 | [DCSync](rules/3-domain-dominance/dcsync.yml) | Domain Dominance | [T1003.006](https://attack.mitre.org/techniques/T1003/006/) | critical |
 | 7 | [Golden Ticket](rules/3-domain-dominance/golden-ticket.yml) | Domain Dominance | [T1558.001](https://attack.mitre.org/techniques/T1558/001/) | high |
 
-Rule 6 (DCSync) is the one I'd actually trust enough to page on as-is. A
-couple of the others - Pass-the-Hash especially - are honest about being
-blunt instruments that need baselining against your own environment before
-they're worth anything above a `low` severity. I'd rather ship a rule that
+Rule 6 (DCSync) is the one I'd actually trust enough to page on, once you
+have replaced the placeholder `DC01$` and `DC02$` in it with your own domain
+controllers. Until you do, it fires on them. Rule 7 (Golden Ticket) has not
+been tested against a real forged ticket, and may not see one at all: its
+description says why. A couple of the others - Pass-the-Hash especially - are
+honest about being blunt instruments that need baselining against your own
+environment before they're worth anything above a `low` severity. I'd rather ship a rule that
 admits its own limitations in the description than one that oversells
 itself and gets muted after a week of false positives.
+
+## What has been tested
+
+Every rule was replayed on the public recordings in
+[EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES)
+(278 files, 37,364 events).
+
+| Rule | Result |
+|------|--------|
+| DCSync | Fires on all 3 events in `CA_DCSync_4662.evtx` |
+| WMI Execution | Fires on all 3 commands in `LM_wmiexec_impacket_sysmon_whoami.evtx` |
+| Remote Service Creation | The command-line check fires on `System_7045_namedpipe_privesc.evtx`, made by a different tool. Misses the 3 services with made-up names in `LM_Remote_Service02_7045.evtx`. No recording of PsExec's own 7045 was available |
+| Pass-the-Hash | Noisy: 16 alerts from 9 recordings, only one of them labelled pass-the-hash |
+| Kerberoasting, AS-REP Roasting, Golden Ticket | Not tested. The collection has no recording of them |
+
+These recordings are nearly all attacks, so they say nothing about how many
+false alarms a rule makes on a normal day.
 
 ## Using these
 
@@ -60,7 +80,8 @@ your SIEM actually speaks:
 
 ```bash
 pip install sigma-cli
-sigma convert -t splunk -p sigma_windows_logsource ./rules/1-credential-access/kerberoasting.yml
+sigma plugin install splunk
+sigma convert -t splunk -p splunk_windows ./rules/1-credential-access/kerberoasting.yml
 ```
 
 A few of these need specific audit policy turned on before they'll ever fire
