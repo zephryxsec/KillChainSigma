@@ -21,8 +21,9 @@ logsource:
 detection:
   selection:
     EventID: 7045
+  # Event 7045 calls this field ImagePath. ServiceFileName is the name in 4697.
   suspicious_path:
-    ServiceFileName|contains: '\ADMIN$\'
+    ImagePath|contains: '\ADMIN$\'
   suspicious_name:
     ServiceName|contains:
       - 'PSEXESVC'
@@ -30,7 +31,7 @@ detection:
       - 'RemCom'
       - 'csexec'
   suspicious_smbexec:
-    ServiceFileName|contains|all:
+    ImagePath|contains|all:
       - '%COMSPEC%'
       - '/c'
   condition: selection and (suspicious_path or suspicious_name or suspicious_smbexec)
