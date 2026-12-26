@@ -47,30 +47,38 @@ Foothold
 
 Rule 6 (DCSync) is the one I'd actually trust enough to page on, once you
 have replaced the placeholder `DC01$` and `DC02$` in it with your own domain
-controllers. Until you do, it fires on them. Rule 7 (Golden Ticket) has not
-been tested against a real forged ticket, and may not see one at all: its
-description says why. A couple of the others - Pass-the-Hash especially - are
-honest about being blunt instruments that need baselining against your own
-environment before they're worth anything above a `low` severity. I'd rather ship a rule that
-admits its own limitations in the description than one that oversells
-itself and gets muted after a week of false positives.
+controllers. Until you do, it fires on them. Rule 7 (Golden Ticket) missed
+the one recorded golden ticket I could test it on, so do not rely on it. A
+couple of the others - Pass-the-Hash especially - are honest about being blunt
+instruments that need baselining against your own environment before they're
+worth anything above a `low` severity. I'd rather ship a rule that admits its
+own limitations in the description than one that oversells itself and gets
+muted after a week of false positives.
 
 ## What has been tested
 
-Every rule was replayed on the public recordings in
-[EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES)
-(278 files, 37,364 events).
+Every rule was replayed on two public sets of attack recordings,
+[EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) and
+[EVTX-to-MITRE-Attack](https://github.com/mdecrevoisier/EVTX-to-MITRE-Attack)
+(571 files, 50,176 events).
 
 | Rule | Result |
 |------|--------|
-| DCSync | Fires on all 3 events in `CA_DCSync_4662.evtx` |
-| WMI Execution | Fires on all 3 commands in `LM_wmiexec_impacket_sysmon_whoami.evtx` |
-| Remote Service Creation | The command-line check fires on `System_7045_namedpipe_privesc.evtx`, made by a different tool. Misses the 3 services with made-up names in `LM_Remote_Service02_7045.evtx`. No recording of PsExec's own 7045 was available |
-| Pass-the-Hash | Noisy: 16 alerts from 9 recordings, only one of them labelled pass-the-hash |
-| Kerberoasting, AS-REP Roasting, Golden Ticket | Not tested. The collection has no recording of them |
+| DCSync | Fires on all 3 events of the attack in `CA_DCSync_4662.evtx` and all 3 in `ID4662-DCsync attack using Mimikatz.evtx` |
+| Remote Service Creation | Fires on PsExec (`ID7045-7036 PSexec service installation.evtx`), on SMBexec (`ID7045-4697-SMBexec service registration.evtx`) and on `System_7045_namedpipe_privesc.evtx`. Misses other made-up service names, such as the 3 in `LM_Remote_Service02_7045.evtx` and all 244 in the Tchopper recording |
+| Remote Service Creation, Impacket check | **Not tested on a real recording: none was found.** Matches 500 of 500 events made with the naming code from Impacket 0.13.1. Only covers the default settings: `-service-name` or `-remote-binary-name` gets past it |
+| WMI Execution | Fires on `LM_wmiexec_impacket_sysmon_whoami.evtx` and 4 files in the second set. Needs the parent process name, so it misses the wmiexec in `ID4688-5145-WMIexec execution via SMB.evtx`, where 4688 does not record it |
+| AS-REP Roasting | Fires on `ID4768-Kerberos AS-REP Roasting.evtx` |
+| Pass-the-Hash | Noisy: 76 alerts from 21 recordings, only one of them labelled pass-the-hash |
+| Kerberoasting | No alert on `ID4769-Kerberoast ticket with low encryption.evtx`. It sees the RC4 ticket, but the attacker asked for one and the rule waits for eight. A slow or targeted attacker gets past it |
+| Golden Ticket | Missed `ID4769-Golden ticket issued.evtx`. The tickets there use AES and the rule looks for RC4 |
 
-These recordings are nearly all attacks, so they say nothing about how many
-false alarms a rule makes on a normal day.
+For false alarms, the Remote Service Creation rule was also run on 203 service
+installs from 7 normal Windows computers
+([evtx-baseline](https://github.com/NextronSystems/evtx-baseline) v0.8.2). It
+raised none. Those are quiet machines, not a busy company network. They hold too
+few remote logins and no Kerberos or directory events, so nothing can be said
+about false alarms from the other rules.
 
 ## Using these
 
