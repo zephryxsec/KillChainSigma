@@ -37,7 +37,7 @@ Foothold
 
 | # | Rule | Stage | Technique | Level |
 |---|------|-------|-----------|-------|
-| 1 | [Kerberoasting](rules/1-credential-access/kerberoasting.yml) | Credential Access | [T1558.003](https://attack.mitre.org/techniques/T1558/003/) | high |
+| 1 | [Kerberoasting](rules/1-credential-access/kerberoasting.yml) | Credential Access | [T1558.003](https://attack.mitre.org/techniques/T1558/003/) | medium, high for five or more services |
 | 2 | [AS-REP Roasting](rules/1-credential-access/asrep-roasting.yml) | Credential Access | [T1558.004](https://attack.mitre.org/techniques/T1558/004/) | medium |
 | 3 | [Pass-the-Hash](rules/2-lateral-movement/pass-the-hash.yml) | Lateral Movement | [T1550.002](https://attack.mitre.org/techniques/T1550/002/) | low |
 | 4 | [Remote Service Creation](rules/2-lateral-movement/remote-service-creation.yml) | Lateral Movement | [T1021.002](https://attack.mitre.org/techniques/T1021/002/) | high |
@@ -47,8 +47,10 @@ Foothold
 
 Rule 6 (DCSync) is the one I'd actually trust enough to page on, once you
 have replaced the placeholder `DC01$` and `DC02$` in it with your own domain
-controllers. Until you do, it fires on them. Rule 7 (Golden Ticket) missed
-the one recorded golden ticket I could test it on, so do not rely on it. A
+controllers. Until you do, it fires on them. Rule 7 (Golden Ticket) catches a
+common Mimikatz slip, not golden tickets in general: Rubeus and Impacket do not
+make that mistake, so silence from it proves nothing. Rule 1 (Kerberoasting)
+needs your own list of services that still use RC4 before you turn it on. A
 couple of the others - Pass-the-Hash especially - are honest about being blunt
 instruments that need baselining against your own environment before they're
 worth anything above a `low` severity. I'd rather ship a rule that admits its
@@ -70,15 +72,28 @@ Every rule was replayed on two public sets of attack recordings,
 | WMI Execution | Fires on `LM_wmiexec_impacket_sysmon_whoami.evtx` and 4 files in the second set. Needs the parent process name, so it misses the wmiexec in `ID4688-5145-WMIexec execution via SMB.evtx`, where 4688 does not record it |
 | AS-REP Roasting | Fires on `ID4768-Kerberos AS-REP Roasting.evtx` |
 | Pass-the-Hash | Noisy: 76 alerts from 21 recordings, only one of them labelled pass-the-hash |
-| Kerberoasting | No alert on `ID4769-Kerberoast ticket with low encryption.evtx`. It sees the RC4 ticket, but the attacker asked for one and the rule waits for eight. A slow or targeted attacker gets past it |
-| Golden Ticket | Missed `ID4769-Golden ticket issued.evtx`. The tickets there use AES and the rule looks for RC4 |
+| Kerberoasting | Fires on both recorded attacks: the single ticket in `ID4769-Kerberoast ticket with low encryption.evtx`, and all 5 in `purplesharp_ad_playbook_I.zip`, which also reaches the limit for the high alert. Misses an attacker who asks for AES tickets |
+| Golden Ticket | Fires on all 8 forged-ticket requests in `ID4769-Golden ticket issued.evtx`, because their domain name is in small letters. Only one recording was found. Reading the source code shows that Rubeus and Impacket's `ticketer.py` write it in capitals, so tickets made with them get past it. The RC4 check has never matched a recording |
+
+The Kerberoasting and Golden Ticket rules were also run on a third set, the 127
+Windows host recordings in
+[OTRF Security-Datasets](https://github.com/OTRF/Security-Datasets) (commit
+`d9d40ef`). `purplesharp_ad_playbook_I.zip` comes from there. The other rules have
+not been run on it. The rules were replayed as SQLite searches, not inside Splunk,
+and the five-service count was checked separately, against the event times.
 
 For false alarms, the Remote Service Creation rule was also run on 203 service
 installs from 7 normal Windows computers
 ([evtx-baseline](https://github.com/NextronSystems/evtx-baseline) v0.8.2). It
 raised none. Those are quiet machines, not a busy company network. They hold too
-few remote logins and no Kerberos or directory events, so nothing can be said
-about false alarms from the other rules.
+few remote logins and no Kerberos or directory events, so they say nothing about
+false alarms from the other rules.
+
+For Golden Ticket, the three attack sets hold 172 other service tickets, from 5
+domains. All of them have the domain in capitals and none set the rule off. That is
+a small lab sample. For Kerberoasting, the only RC4 tickets found for user-run
+services were the attacks themselves, so false alarms on a network that still uses
+RC4 have not been measured.
 
 ## Using these
 
