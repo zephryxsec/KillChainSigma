@@ -1,38 +1,47 @@
-title: Possible Golden Ticket - RC4 Service Ticket Issued Against krbtgt
+title: Possible Golden Ticket - Domain Name Not in Capitals, or RC4 Ticket for krbtgt
 id: 9564c141-0ddc-40b4-8885-725a0ae9a431
 status: experimental
 description: |
-  Full disclosure, this is the weakest rule in the pack and I'm including it
-  anyway because it's genuinely better than nothing. A forged TGT built
-  offline from a stolen krbtgt hash gets encrypted with whatever the forging
-  tool defaults to, and a lot of the popular tooling still defaults to RC4
-  even against domains running at a functional level that should mean AES
-  everywhere. So the signal here is narrow and specific: an RC4-encrypted
-  service ticket request against the krbtgt account itself, which shouldn't
-  be happening at all in a domain that's actually enforcing AES. It will
-  miss anything forged with an AES-aware tool, and it depends entirely on
-  your domain having actually killed RC4 already - if you haven't, don't turn
-  this rule on yet, go do that first, it's worth more than this rule is.
+  A golden ticket is a forged TGT, built offline from a stolen krbtgt hash. This
+  rule looks for two mistakes that a forged ticket can carry.
 
-  Tested on one public recording of a forged ticket in use, and it missed it.
-  All 8 tickets asked for with the forged one used AES (0x12), not RC4, and 7
-  of the 8 were logged for ordinary services, not for krbtgt. Do not rely on
-  this rule to catch a golden ticket.
+  1. The domain name has small letters in it. A real domain controller writes the
+     Kerberos domain name in capitals (CORP.LOCAL). Mimikatz copies the name exactly
+     as the attacker typed it, which is often corp.local. The domain controller then
+     logs that spelling when the forged ticket is used to ask for a service,
+     whatever encryption the ticket has.
+  2. An RC4 ticket for krbtgt, in a domain that should only be using AES. This is
+     the old version of this rule. It has never matched a recording.
+
+  What gets past it: Rubeus and Impacket's ticketer.py both write the domain in
+  capitals, and so does Mimikatz if the attacker types it that way. An alert is
+  worth checking at once, but silence does not mean there is no golden ticket.
+
+  The first check only works if your SIEM compares capitals and small letters as
+  different. Splunk's rex command, which this rule converts to, does. Test yours before you trust it.
 author: Zephryx
 date: 2026-08-21
+modified: 2026-12-28
 references:
   - https://attack.mitre.org/techniques/T1558/001/
+  - https://github.com/gentilkiwi/mimikatz/blob/master/mimikatz/modules/kerberos/kuhl_m_kerberos.c
+  - https://github.com/mdecrevoisier/EVTX-to-MITRE-Attack
 logsource:
   product: windows
   service: security
+  definition: 'Requires "Audit Kerberos Service Ticket Operations" success auditing enabled on every DC.'
 detection:
   selection:
     EventID: 4769
+  sign_domain_not_capitals:
+    TargetDomainName|re: '[a-z]'
+  sign_rc4_krbtgt:
     ServiceName: krbtgt
     TicketEncryptionType: '0x17'
-  condition: selection
+  condition: selection and 1 of sign_*
 falsepositives:
-  - Any domain that hasn't disabled RC4 Kerberos encryption yet - this rule assumes you have. Legacy clients (old Linux/Java Kerberos stacks, some embedded devices) that only speak RC4 will also trip it.
+  - Users coming from a trusted non-Windows Kerberos realm whose name has small letters in it. Exclude that realm by name.
+  - For the RC4 check, any domain that hasn't disabled RC4 Kerberos encryption yet - it assumes you have. Legacy clients (old Linux/Java Kerberos stacks, some embedded devices) that only speak RC4 will also trip it.
 level: high
 tags:
   - attack.credential_access

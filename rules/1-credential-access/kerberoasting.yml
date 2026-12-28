@@ -1,4 +1,4 @@
-title: Kerberoasting - Bulk RC4 Service Ticket Requests
+title: Kerberoasting - RC4 Service Ticket for a User-Run Service
 id: 98dcacfc-722e-4a54-a53c-af3d39ed3b50
 status: test
 description: |
@@ -6,12 +6,17 @@ description: |
   way under the hood: pull every account with an SPN from AD, then request a
   service ticket for each one with RC4 encryption specifically (AES tickets
   are useless offline unless the account's password is already weak, RC4 is
-  what you actually want to crack). A real user touches maybe one or two SPNs
-  a day as a side effect of normal work. A single account requesting eight or
-  more distinct service tickets in RC4 within a few minutes is not normal
-  work, it's a wordlist.
+  what you actually want to crack).
+
+  This rule alerts on every single RC4 ticket for a service that runs under a
+  user account, because a careful attacker only asks for one. The second rule in
+  this file raises the level when one account collects several. Before you turn it
+  on, list the services in your domain that really still need RC4 and put them in
+  filter_known_rc4_services. If that list is long, fix the services first, or this
+  rule will be noisy. An attacker who asks for AES tickets gets past both rules.
 author: Zephryx
 date: 2026-08-21
+modified: 2026-12-28
 references:
   - https://attack.mitre.org/techniques/T1558/003/
   - https://github.com/GhostPack/Rubeus
@@ -22,18 +27,24 @@ logsource:
 detection:
   selection:
     EventID: 4769
-    TicketEncryptionType: '0x17'
+    TicketEncryptionType:
+      - '0x17'
+      - '0x18'
     Status: '0x0'
   filter_machine_accounts:
     ServiceName|endswith: '$'
   filter_krbtgt:
     ServiceName: krbtgt
+  # Replace this placeholder with your own services that still need RC4.
+  filter_known_rc4_services:
+    ServiceName: 'svc-legacy-example'
   condition: selection and not 1 of filter_*
 fields:
   - TargetUserName
   - ServiceName
   - IpAddress
 falsepositives:
+  - Old services that still only support RC4. List them in filter_known_rc4_services.
   - A scheduled key/keytab rotation script that touches every SPN in one pass
   - Vulnerability scanners or AD health-check tools that enumerate SPNs as part of their run
   - Legit but sloppy service accounts used to run several different services under one identity
@@ -42,30 +53,38 @@ tags:
   - attack.credential_access
   - attack.t1558.003
 ---
-title: Kerberoasting - Eight or More RC4 Tickets From One Account in 5 Minutes
+title: Kerberoasting - Five or More RC4 Services From One Account in 5 Minutes
 id: c9d9c417-dc1c-4e57-a9a1-71d8f5f75cc3
 status: test
 description: |
   Aggregation layer on top of the base Kerberoasting rule (98dcacfc-722e-4a54-a53c-af3d39ed3b50).
-  A single RC4 service-ticket request happens during normal work; eight or more distinct
-  requests from the same account inside a five-minute window is a tool working through
-  every SPN in the domain, not a workday. Counts distinct ServiceName values, not raw events, so one service ticket renewed repeatedly cannot trip it. Replaces this rule's old `| count() by field > 8`
-  condition, which is deprecated pipe-aggregation syntax that pySigma refuses to compile —
-  this correlation rule is the current, supported way to express the same threshold.
+  One account collecting RC4 tickets for five or more different services inside
+  five minutes is a tool working through every SPN in the domain, not a workday.
+  Counts distinct ServiceName values, not raw events, so one ticket renewed
+  repeatedly cannot trip it.
+
+  The limit was eight. It is five because a recorded attack (PurpleSharp, in OTRF
+  Security-Datasets) took tickets for exactly five services and got past it.
+
+  "generate: true" matters. Without it, Sigma does not raise the single-ticket rule
+  on its own once a counting rule uses it, so an attacker who asks for one ticket is
+  never reported.
 author: Zephryx
 date: 2026-08-21
+modified: 2026-12-28
 references:
   - https://attack.mitre.org/techniques/T1558/003/
 correlation:
   type: value_count
   rules:
     - 98dcacfc-722e-4a54-a53c-af3d39ed3b50
+  generate: true
   group-by:
     - TargetUserName
   timespan: 5m
   condition:
     field: ServiceName
-    gte: 8
+    gte: 5
 level: high
 falsepositives:
   - A scheduled key/keytab rotation script that touches every SPN in one pass
